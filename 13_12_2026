@@ -1,0 +1,165 @@
+Cosine -> measures:  direction, angle between two vectors
+L2-> measures : straight line distance between vectors
+Dot Product -> measures: Magnitude and directional alignment
+
+For Cosine operation:
+case1:
+angle - 0
+cosine value - 1
+meaning - same direction  
+============================
+case 2:
+angle - 90
+cosine value - 0
+meaning - perpendicular
+==========================
+case 3:
+angle - 180
+cosine value - -1
+meaning - opposite
+=========================
+case 4:
+angle - 60
+cosine value - 0.5
+meaning - partial
+==============================
+Magnitude: Length of the vector
+Direction: where the vector points
+Angle: difference between two vector direction
+Perpendicular: Two vector forming a 90 degree angle
+===============================
+https://platform.openai.com/tokenizer
+https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2
+
+===============================
+
+
+
+
+===============================
+Database commands:
+
+QUICK REFERENCE - THE 3 OPERATORS
+
+Operator  Name                   Function                  Best For
+--------  ---------------------  ------------------------  -----------------------
+<=>       Cosine Distance        Angle between vectors     Text / semantic search
+<->       L2 (Euclidean) Dist.   Straight-line distance    Spatial, numeric data
+<#>       Inner Product          Dot product (negated)     Recommendation systems
+
+
+STEP 1 - SETUP
+--------------
+
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE items (
+    id serial PRIMARY KEY,
+    label text,
+    category text,
+    embedding vector(3)
+);
+INSERT INTO items (label, category, embedding) VALUES
+-- Animals (high in dim 1 & 2)
+('cat',        'animal',  '[1.0, 0.9, 0.1]'),
+('dog',        'animal',  '[0.9, 1.0, 0.2]'),
+('lion',       'animal',  '[0.8, 0.85, 0.1]'),
+-- Vehicles (high in dim 3)
+('car',        'vehicle', '[0.1, 0.2, 1.0]'),
+('truck',      'vehicle', '[0.2, 0.1, 0.9]'),
+('bus',        'vehicle', '[0.15, 0.15, 0.95]'),
+-- Food (mixed / middle ground)
+('banana',     'food',    '[0.5, 0.1, 0.3]'),
+('apple',      'food',    '[0.45, 0.15, 0.25]'),
+('pizza',      'food',    '[0.4, 0.2, 0.35]');
+
+
+STEP 2 - L2 (EUCLIDEAN) DISTANCE <->
+------------------------------------
+
+Measures the straight-line distance between two points in space. Like a ruler between two dots on a 3D grid.
+-- Query: something close to "cat" in absolute position
+SELECT label, category,
+       embedding,
+       (embedding <-> '[1.0, 0.9, 0.0]') AS l2_distance
+FROM items
+ORDER BY embedding <-> '[1.0, 0.9, 0.0]'
+LIMIT 5;
+What to notice: Cat and dog will be closest because their numbers are literally close in value. L2 cares about magnitude — a vector [0.1, 0.1, 0.1] and [1.0, 1.0, 1.0] are very far apart even though they point in the same direction.
+
+
+STEP 3 - COSINE DISTANCE <=>
+----------------------------
+
+Measures the angle between two vectors. Ignores how long the vector is — only cares about direction.
+-- Query: same direction as "animal-like" even with different magnitude
+SELECT label, category,
+       embedding,
+       (embedding <=> '[10.0, 9.0, 0.0]') AS cosine_distance  -- 10x bigger magnitude!
+FROM items
+ORDER BY embedding <=> '[10.0, 9.0, 0.0]'
+LIMIT 5;
+What to notice: Even though the query vector is scaled up 10x compared to Step 2, you get the same ranking. Cosine doesn't care about scale — only the direction/angle matters. This is why it works well for text embeddings where the same concept can have different magnitudes.
+
+
+STEP 4 - INNER PRODUCT <#>
+--------------------------
+
+Measures how much two vectors point in the same direction AND have large magnitudes. pgvector returns the negated dot product, so you still use ORDER BY ... LIMIT and smaller = more similar.
+-- Query: find items most "aligned" with the animal direction
+SELECT label, category,
+       embedding,
+       (embedding <#> '[1.0, 1.0, 0.0]') AS neg_inner_product
+FROM items
+ORDER BY embedding <#> '[1.0, 1.0, 0.0]'
+LIMIT 5;
+What to notice: Items with high values in dim 1 and 2 AND high overall magnitude float to the top. Inner product rewards both direction and intensity — useful in recommendation engines where a strong signal in the right direction matters more.
+
+
+STEP 5 - SIDE-BY-SIDE COMPARISON QUERY
+--------------------------------------
+
+Run all three at once to see how rankings differ:
+SELECT
+    label,
+    category,
+    ROUND((embedding <-> '[1.0, 0.9, 0.0]')::numeric, 4)  AS l2,
+    ROUND((embedding <=> '[1.0, 0.9, 0.0]')::numeric, 4)  AS cosine,
+    ROUND((embedding <#> '[1.0, 0.9, 0.0]')::numeric, 4)  AS neg_ip
+FROM items
+ORDER BY label;
+This gives you a table showing all three scores for every row simultaneously — great for building intuition about when rankings agree or diverge.
+
+
+STEP 6 - THE KILLER DEMO: WHERE L2 AND COSINE DISAGREE
+------------------------------------------------------
+
+-- Insert two items: same direction, very different scale
+INSERT INTO items (label, category, embedding) VALUES
+('tiny_cat',  'animal', '[0.1, 0.09, 0.01]'),   -- same direction as cat, but tiny
+('giant_cat', 'animal', '[9.0, 8.1, 0.9]');      -- same direction as cat, but huge
+-- L2 sees tiny_cat as FAR from cat (different magnitude)
+-- Cosine sees BOTH as equally close to cat (same angle)
+SELECT label,
+    ROUND((embedding <-> '[1.0, 0.9, 0.1]')::numeric, 4) AS l2,
+    ROUND((embedding <=> '[1.0, 0.9, 0.1]')::numeric, 4) AS cosine
+FROM items
+WHERE label IN ('cat', 'tiny_cat', 'giant_cat')
+ORDER BY label;
+This is the clearest proof of the difference. You'll see cosine gives near-zero distance to both tiny_cat and giant_cat, while L2 spreads them far apart.
+
+
+STEP 7 - INDEXES FOR EACH OPERATOR
+----------------------------------
+
+-- L2 distance
+CREATE INDEX ON items USING hnsw (embedding vector_l2_ops)
+WITH (m = 16, ef_construction = 64);
+-- Cosine distance
+CREATE INDEX ON items USING hnsw (embedding vector_cosine_ops)
+WITH (m = 16, ef_construction = 64);
+-- Inner product
+CREATE INDEX ON items USING hnsw (embedding vector_ip_ops)
+WITH (m = 16, ef_construction = 64);
+
+==============================================================================================================
