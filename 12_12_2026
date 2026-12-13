@@ -1,0 +1,56 @@
+1. Text -> Embedding?
+To create knowledge for company doc
+
+RAG - PDF, Doc, TXT
+
+2. Store in database?
+RDBMS - > Postgres
+
+layman: 
+========================
+empcode - number
+sal - decimal
+address - string
+embedding - vector
+=====================
+Vector ? How vector looks ?
+[3,.5, 5,6]
+======================
+InMemory -> python datatype to hold value -> temp
+database 
+======================
+
+knowledge problem:
+================
+knowledge cut off 
+no access to Proprietary data
+Privacy and Security
+Context window limit
+==================
+RAG -> Lookup
+       -> temp for (fact)
+
+database: 
+ dynamic knowledge
+ privacy 
+ context efficient 
+verify the data - cite
+Access control
+===================
+Database for RAG (LLM - chat Model(GPT-5-mini, Text embedding model(text-embedding-3-small)
+input is pdf
+1. ingestion pipeline -> store text in embedding (vector v2....)
+Model : Text-embedding model
+
+input is User query (vector v1)
+2. retrieval pipeline  -> similarity search (semantic search)
+Model: user query -> vector (text embedding model)
+           augment and generate answer -> LLM Chat model (dynamic prompt(system prompt + answer from db)
+
+==========================================================================
+Model comparison
+code explanation prompt
+==========================================================================
+ref url: https://docs.langchain.com/oss/python/langchain/agents
+
+https://developers.openai.com/api/docs/models/gpt-5-mini
