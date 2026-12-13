@@ -51,6 +51,6 @@ Model: user query -> vector (text embedding model)
 Model comparison
 code explanation prompt
 ==========================================================================
-ref url: https://docs.langchain.com/oss/python/langchain/agents
-
+ref url: 
+https://docs.langchain.com/oss/python/langchain/agents
 https://developers.openai.com/api/docs/models/gpt-5-mini
